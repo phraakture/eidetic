@@ -57,13 +57,24 @@ class UnitOfWork:
             self.session = None
 
     async def commit(self) -> None:
-        assert self.session is not None, "UnitOfWork used outside of context"
-        await self.session.commit()
+        await self.session_unsafe.commit()
 
     async def rollback(self) -> None:
-        assert self.session is not None, "UnitOfWork used outside of context"
-        await self.session.rollback()
+        await self.session_unsafe.rollback()
 
     @property
     def is_open(self) -> bool:
         return self.session is not None and self.session.is_active
+
+    @property
+    def session_unsafe(self) -> AsyncSession:
+        """The session, asserting we're inside the `async with` block.
+
+        The state-machine nature of context managers means `session` is
+        stored as `AsyncSession | None`; inside the block it's always set.
+        Use this property to get a non-Optional view, or use the
+        repositories which already know to unwrap it.
+        """
+        if self.session is None:
+            raise RuntimeError("UnitOfWork used outside of `async with` block")
+        return self.session
