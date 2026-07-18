@@ -1,12 +1,18 @@
 from eidetic.memory.pipeline import (
-    EpisodicBubble,
+    ClassificationResult,
+    ExistingMemory,
     ExtractionInput,
-    ExtractionResult,
     Extractor,
+    ToolClassifier,
+)
+from eidetic.memory.schemas import (
+    EpisodicBubble,
+    ExtractionResult,
+    SearchResponse,
+    SearchResultHit,
     SemanticFact,
     ToolAction,
 )
-from eidetic.memory.schemas import SearchResponse, SearchResultHit
 
 __all__ = [
     "Extractor",
@@ -15,6 +21,9 @@ __all__ = [
     "SemanticFact",
     "EpisodicBubble",
     "ToolAction",
+    "ToolClassifier",
+    "ExistingMemory",
+    "ClassificationResult",
     "SearchResultHit",
     "SearchResponse",
 ]
