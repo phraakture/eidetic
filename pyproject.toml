@@ -26,6 +26,8 @@ dependencies = [
     "aiosqlite>=0.20",
     "alembic>=1.14",
     "httpx>=0.28",
+    "faiss-cpu>=1.9",
+    "numpy>=2.0",
 ]
 
 [project.optional-dependencies]
