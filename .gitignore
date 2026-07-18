@@ -8,3 +8,17 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local plan
+plan.md
+
+# Tool caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# Runtime data
+.eidetic/
+*.faiss
+*.map.json

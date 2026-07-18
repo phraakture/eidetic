@@ -1,7 +1,68 @@
 [project]
 name = "eidetic"
 version = "0.1.0"
-description = "Add your description here"
+description = "Production-grade long-term memory system for AI conversations"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.12"
-dependencies = []
+authors = [
+    { name = "phraakture" }
+]
+keywords = ["ai", "memory", "llm", "openai", "context", "conversation", "long-term-memory"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "pydantic-settings>=2.7",
+    "structlog>=0.25",
+    "typing-extensions>=4.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+    "mypy>=1.15",
+]
+
+[project.urls]
+Homepage = "https://github.com/phraakture/eidetic"
+Repository = "https://github.com/phraakture/eidetic"
+Issues = "https://github.com/phraakture/eidetic/issues"
+
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+eidetic = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "LOG"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src/eidetic"]
