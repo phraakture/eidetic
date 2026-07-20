@@ -17,7 +17,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: uv sync --extra dev
+      - run: uv sync --extra dev --extra server
       - run: uv run ruff check src/ tests/
       - run: uv run mypy src/
 
@@ -28,5 +28,5 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: uv sync --extra dev
+      - run: uv sync --extra dev --extra server
       - run: uv run pytest -v
