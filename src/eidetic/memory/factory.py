@@ -8,9 +8,13 @@ from eidetic.core.http import HttpTransport
 from eidetic.core.llm import LLMProvider, build_llm_provider
 from eidetic.core.vector import DEFAULT_DIMS, VectorStoreManager
 from eidetic.db.database import Database
+from eidetic.memory.bubble_creator import BubbleCreator
+from eidetic.memory.bubble_expirer import BubbleExpirer
+from eidetic.memory.connection_finder import ConnectionFinder
 from eidetic.memory.pipeline.classifier import ToolClassifier
 from eidetic.memory.pipeline.extractor import Extractor
 from eidetic.memory.service import MemoryService
+from eidetic.memory.summary_service import SummaryService
 
 
 def build_memory_service(
@@ -22,6 +26,10 @@ def build_memory_service(
     vector_store: VectorStoreManager | None = None,
     embedding_transport: HttpTransport | None = None,
     llm_transport: HttpTransport | None = None,
+    connection_finder: ConnectionFinder | None = None,
+    bubble_creator: BubbleCreator | None = None,
+    bubble_expirer: BubbleExpirer | None = None,
+    summary_service: SummaryService | None = None,
 ) -> MemoryService:
     """Construct a fully wired `MemoryService` from settings.
 
@@ -39,6 +47,15 @@ def build_memory_service(
     extractor = Extractor(llm_client)
     classifier = ToolClassifier(llm_client)
 
+    cf = connection_finder or ConnectionFinder(
+        vs,
+        threshold=s.connection_threshold,
+        max_connections=s.max_connections_per_bubble,
+    )
+    bc = bubble_creator or BubbleCreator(emb, vs, cf)
+    be = bubble_expirer or BubbleExpirer(db, vs, ttl_days=s.bubble_ttl_days)
+    ss = summary_service or SummaryService(llm_client, db)
+
     return MemoryService(
         database=db,
         embeddings=emb,
@@ -46,7 +63,11 @@ def build_memory_service(
         vector_store=vs,
         extractor=extractor,
         classifier=classifier,
+        bubble_creator=bc,
+        bubble_expirer=be,
+        summary_service=ss,
         vector_dim=DEFAULT_DIMS,
+        search_connection_expansion=s.search_connection_expansion,
     )
 
 

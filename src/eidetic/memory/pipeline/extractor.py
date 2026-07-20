@@ -14,7 +14,10 @@ from dataclasses import dataclass
 from eidetic.core.llm import LLMMessage, LLMProvider
 from eidetic.core.llm.base import LLMContentError, LLMError
 from eidetic.memory.schemas import ExtractionResult
+from eidetic.utils.log import Timer, get_logger
 from eidetic.utils.prompts import EXTRACTION_SYSTEM_PROMPT
+
+log = get_logger("eidetic.pipeline.extractor")
 
 
 @dataclass(frozen=True)
@@ -58,9 +61,17 @@ class Extractor:
         from "model errored", catch `LLMError` / `LLMContentError` yourself
         and call `.extract_strict()` instead.
         """
+        log.debug("extractor.extract.start")
         try:
-            return await self.extract_strict(inp)
-        except (LLMError, LLMContentError):
+            result = await self.extract_strict(inp)
+            log.debug(
+                "extractor.extract.done",
+                semantic=len(result.semantic),
+                bubbles=len(result.bubbles),
+            )
+            return result
+        except (LLMError, LLMContentError) as exc:
+            log.warning("extractor.extract.failed", error=str(exc))
             return ExtractionResult(semantic=[], bubbles=[])
 
     async def extract_strict(self, inp: ExtractionInput) -> ExtractionResult:
@@ -71,11 +82,12 @@ class Extractor:
             LLMContentError: LLM returned non-JSON or schema-invalid output.
         """
         messages = self._build_messages(inp)
-        return await self.llm.complete_structured(
-            messages=messages,
-            output_schema=ExtractionResult,
-            temperature=self.temperature,
-        )
+        with Timer(log, "extractor.llm_call"):
+            return await self.llm.complete_structured(
+                messages=messages,
+                output_schema=ExtractionResult,
+                temperature=self.temperature,
+            )
 
     # ------------------------------------------------------------------
     # Prompt assembly

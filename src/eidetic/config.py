@@ -39,6 +39,17 @@ class EideticSettings(BaseSettings):
     debug: bool = False
     request_id: str = ""
 
+    # --- Bubbles & connections ---
+    # Bubbles older than this many days are eligible for expiry. 0 = never expire.
+    bubble_ttl_days: int = 30
+    # Minimum cosine similarity for linking a bubble to a semantic fact.
+    connection_threshold: float = 0.6
+    # Hard cap on the number of connections stored per bubble.
+    max_connections_per_bubble: int = 5
+    # How many connected bubbles to include in `search()` results beyond the
+    # top-k matches. 0 disables connection expansion.
+    search_connection_expansion: int = 3
+
     @property
     def resolved_database_url(self) -> str:
         if self.database_url:

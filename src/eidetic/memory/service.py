@@ -28,6 +28,8 @@ from eidetic.db.models.conversation import Conversation
 from eidetic.db.models.memory import Memory, MemoryType
 from eidetic.db.models.message import Message, SenderEnum
 from eidetic.db.repository.unit_of_work import UnitOfWork
+from eidetic.memory.bubble_creator import BubbleCreator
+from eidetic.memory.bubble_expirer import BubbleExpirer
 from eidetic.memory.pipeline.classifier import (
     ClassificationResult,
     ExistingMemory,
@@ -40,10 +42,14 @@ from eidetic.memory.schemas import (
     SearchResultHit,
     SemanticFact,
 )
+from eidetic.memory.summary_service import SummaryService
+from eidetic.utils.log import Timer, get_logger
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+log = get_logger("eidetic.service")
 
 DEFAULT_SEARCH_LIMIT = 10
 RECENT_MESSAGES_FOR_EXTRACTION = 10
@@ -99,8 +105,12 @@ class MemoryService:
         vector_store: VectorStoreManager,
         extractor: Extractor | None = None,
         classifier: ToolClassifier | None = None,
+        bubble_creator: BubbleCreator | None = None,
+        bubble_expirer: BubbleExpirer | None = None,
+        summary_service: SummaryService | None = None,
         recent_messages_for_extraction: int = RECENT_MESSAGES_FOR_EXTRACTION,
         search_limit: int = DEFAULT_SEARCH_LIMIT,
+        search_connection_expansion: int = 0,
         vector_dim: int = DEFAULT_DIMS,
     ) -> None:
         self.database = database
@@ -109,8 +119,12 @@ class MemoryService:
         self.vector_store = vector_store
         self.extractor = extractor or Extractor(llm)
         self.classifier = classifier or ToolClassifier(llm)
+        self.bubble_creator = bubble_creator
+        self.bubble_expirer = bubble_expirer
+        self.summary_service = summary_service
         self.recent_messages_for_extraction = recent_messages_for_extraction
         self.default_search_limit = search_limit
+        self.search_connection_expansion = search_connection_expansion
         self.vector_dim = vector_dim
 
     # ==================================================================
@@ -134,7 +148,9 @@ class MemoryService:
         Returns an `AddResult` describing what was extracted and what actions
         were taken.
         """
+        log.info("memory.add.start", conversation_id=conversation_id, msg_count=len(messages))
         if len(messages) < 2:
+            log.warning("memory.add.skipped", reason="less_than_2_messages")
             return AddResult(
                 conversation_id=conversation_id,
                 semantic_actions=[],
@@ -143,13 +159,26 @@ class MemoryService:
 
         async with UnitOfWork(self.database.session_factory) as uow:
             # ---- 1. Persist incoming messages ----
-            await self._persist_messages(uow, messages, conversation_id)
+            with Timer(log, "memory.add.persist_messages", conversation_id=conversation_id):
+                await self._persist_messages(uow, messages, conversation_id)
 
             # ---- 2. Build ExtractionInput from DB state ----
-            extraction_input = await self._build_extraction_input(uow, messages, conversation_id)
+            with Timer(
+                log, "memory.add.build_extraction_input",
+                conversation_id=conversation_id,
+            ):
+                extraction_input = await self._build_extraction_input(
+                    uow, messages, conversation_id
+                )
 
             # ---- 3. Extract candidate facts + bubbles ----
-            extraction_result = await self.extractor.extract(extraction_input)
+            with Timer(log, "memory.add.extract", conversation_id=conversation_id):
+                extraction_result = await self.extractor.extract(extraction_input)
+            log.debug(
+                "memory.add.extracted",
+                semantic_count=len(extraction_result.semantic),
+                bubble_count=len(extraction_result.bubbles),
+            )
 
             # ---- 4. For each semantic fact: embed → search → classify → execute ----
             actions: list[ClassificationResult] = []
@@ -157,14 +186,29 @@ class MemoryService:
                 result = await self._process_semantic_fact(uow, fact, conversation_id)
                 actions.append(result)
 
-            # ---- 5. Create bubbles (no connections yet — Step 10) ----
-            for bubble in extraction_result.bubbles:
-                await self._create_bubble(uow, bubble, conversation_id)
+            # ---- 5. Create bubbles with connections ----
+            if extraction_result.bubbles and self.bubble_creator is not None:
+                with Timer(log, "memory.add.create_bubbles", conversation_id=conversation_id):
+                    await self.bubble_creator.create_bubbles(
+                        uow, extraction_result.bubbles, conversation_id=conversation_id
+                    )
 
             # ---- 6. Commit DB + persist FAISS ----
             await uow.commit()
             await self.vector_store.save(conversation_id)
 
+            # ---- 7. Regenerate summary if due (its own UnitOfWork) ----
+            if self.summary_service is not None:
+                async with UnitOfWork(self.database.session_factory) as summary_uow:
+                    await self.summary_service.maybe_summarize(summary_uow, conversation_id)
+                    await summary_uow.commit()
+
+            log.info(
+                "memory.add.done",
+                conversation_id=conversation_id,
+                semantic_actions=len(actions),
+                bubbles=len(extraction_result.bubbles),
+            )
             return AddResult(
                 conversation_id=conversation_id,
                 semantic_actions=actions,
@@ -191,11 +235,15 @@ class MemoryService:
         if k <= 0 or not query.strip():
             return SearchResponse(query=query, total=0, results=[])
 
+        log.info("memory.search.start", conversation_id=conversation_id, query=query, k=k)
+
         # Embed query
-        query_vec = await self.embeddings.embed_one(query)
+        with Timer(log, "memory.search.embed", conversation_id=conversation_id):
+            query_vec = await self.embeddings.embed_one(query)
 
         # FAISS search (over-fetch so we can apply scoring and trim)
-        faiss_results = await self.vector_store.search(conversation_id, query_vec, k=k * 2)
+        with Timer(log, "memory.search.faiss", conversation_id=conversation_id, k=k * 2):
+            faiss_results = await self.vector_store.search(conversation_id, query_vec, k=k * 2)
         if not faiss_results:
             # Maybe the index is empty because it was never rebuilt from DB.
             # Rebuild and try once more.
@@ -217,6 +265,7 @@ class MemoryService:
             memories = list(result.scalars().all())
 
         if not memories:
+            log.info("memory.search.done", conversation_id=conversation_id, total=0)
             return SearchResponse(query=query, total=0, results=[])
 
         # Score & rank
@@ -231,7 +280,9 @@ class MemoryService:
 
         # Build response
         hits: list[SearchResultHit] = []
+        seen_ids: set[int] = set()
         for score, mem in top:
+            seen_ids.add(mem.id)
             meta = mem.memory_metadata or {}
             connections_val = meta.get("connections") or {}
             if isinstance(connections_val, dict):
@@ -249,6 +300,33 @@ class MemoryService:
                     connections=list(connections),
                 )
             )
+
+        # Connection expansion: include connected bubbles not already in results
+        if self.search_connection_expansion > 0 and seen_ids:
+            connected_ids: set[int] = set()
+            for _, mem in top:
+                meta = mem.memory_metadata or {}
+                conns = meta.get("connections")
+                if isinstance(conns, dict):
+                    bids = conns.get("bubble_ids") or []
+                    connected_ids.update(int(i) for i in bids if int(i) not in seen_ids)
+            if connected_ids:
+                connected_ids = set(list(connected_ids)[:self.search_connection_expansion])
+                async with UnitOfWork(self.database.session_factory) as uow:
+                    conn_memories = await uow.memories.get_by_ids(list(connected_ids))
+                for cm in conn_memories:
+                    if cm is not None and cm.is_active:
+                        hits.append(
+                            SearchResultHit(
+                                memory_id=cm.id,
+                                memory=cm.memory_text,
+                                type="connected",
+                                occurred_at=cm.occurred_at.isoformat() if cm.occurred_at else None,
+                                score=0.0,
+                                connections=[],
+                            )
+                        )
+        log.info("memory.search.done", conversation_id=conversation_id, total=len(hits))
         return SearchResponse(query=query, total=len(hits), results=hits)
 
     # ==================================================================
@@ -260,9 +338,11 @@ class MemoryService:
         if not new_text:
             raise ValueError("text must not be empty")
 
+        log.info("memory.update.start", memory_id=memory_id)
         async with UnitOfWork(self.database.session_factory) as uow:
             memory = await uow.memories.get(memory_id)
             if memory is None:
+                log.warning("memory.update.not_found", memory_id=memory_id)
                 return None
             if memory.conversation_id is None:
                 return None
@@ -276,6 +356,7 @@ class MemoryService:
             await self.vector_store.update(memory.conversation_id, memory_id, embedding)
             await uow.commit()
             await self.vector_store.save(memory.conversation_id)
+            log.info("memory.update.done", memory_id=memory_id)
             return memory
 
     # ==================================================================
@@ -283,6 +364,7 @@ class MemoryService:
     # ==================================================================
     async def delete(self, memory_id: int) -> dict[str, int]:
         """Soft-delete a memory (marks `is_active=False`) and removes from index."""
+        log.info("memory.delete.start", memory_id=memory_id)
         async with UnitOfWork(self.database.session_factory) as uow:
             memory = await uow.memories.get(memory_id)
             if memory is None:
@@ -297,6 +379,7 @@ class MemoryService:
             await self.vector_store.remove(memory.conversation_id, memory_id)
             await uow.commit()
             await self.vector_store.save(memory.conversation_id)
+            log.info("memory.delete.done", memory_id=memory_id)
             return {"deleted_memory_id": memory_id}
 
     # ==================================================================
@@ -379,8 +462,10 @@ class MemoryService:
     ) -> ClassificationResult:
         """Embed fact → FAISS search → classify → execute the chosen action."""
         candidate = fact.text
+        log.debug("memory.process_fact.embed", text=candidate[:80])
         embedding = await self.embeddings.embed_one(candidate)
 
+        log.debug("memory.process_fact.search", conversation_id=conversation_id)
         similar_raw = await self.vector_store.search(conversation_id, embedding, k=10)
         similar_ids = [r["memory_id"] for r in similar_raw]
         similar_memories = await uow.memories.get_by_ids(similar_ids)
@@ -389,6 +474,11 @@ class MemoryService:
         ]
 
         result = await self.classifier.classify(candidate, similar)
+        log.debug(
+            "memory.process_fact.classified",
+            action=result.action,
+            memory_id=result.memory_id,
+        )
 
         await self._execute_action(uow, result, conversation_id, embedding)
         return result
@@ -401,6 +491,7 @@ class MemoryService:
         embedding: list[float],
     ) -> None:
         action = result.action
+        log.debug("memory.execute_action", action=action, memory_id=result.memory_id)
         if action == "ADD":
             text = (result.text or "").strip()
             if not text:
@@ -455,28 +546,21 @@ class MemoryService:
         # NOOP or unknown: do nothing
         return
 
-    async def _create_bubble(
-        self,
-        uow: UnitOfWork,
-        bubble: EpisodicBubble,
-        conversation_id: int,
-    ) -> None:
-        """Create an episodic bubble memory (no connections yet — Step 10)."""
-        if not bubble.text.strip():
-            return
-        embedding = await self.embeddings.embed_one(bubble.text)
-        memory = await uow.memories.create(
-            conversation_id=conversation_id,
-            memory_text=bubble.text,
-            embedding=embedding,
-            memory_type=MemoryType.EPISODIC,
-            importance=bubble.importance,
-            occurred_at=datetime.now(UTC),
-        )
-        await self.vector_store.add(conversation_id, memory.id, embedding)
+    # ==================================================================
+    # expire_bubbles()
+    # ==================================================================
+    async def expire_bubbles(self, conversation_id: int | None = None) -> dict[str, int]:
+        """Run bubble TTL expiry. Delegates to `BubbleExpirer`."""
+        if self.bubble_expirer is None:
+            return {"conversation_id": conversation_id or 0, "expired_count": 0}
+        return await self.bubble_expirer.expire(conversation_id)
 
+    # ==================================================================
+    # _rebuild_index_from_db
+    # ==================================================================
     async def _rebuild_index_from_db(self, conversation_id: int) -> None:
         """Load all active memories with embeddings and rebuild the FAISS index."""
+        log.info("memory.rebuild_index.start", conversation_id=conversation_id)
         async with UnitOfWork(self.database.session_factory) as uow:
             stmt = select(Memory).where(
                 Memory.conversation_id == conversation_id,
@@ -490,6 +574,7 @@ class MemoryService:
             if mem.embedding is not None:
                 items.append((mem.id, list(mem.embedding)))
         await self.vector_store.rebuild(conversation_id, items)
+        log.info("memory.rebuild_index.done", conversation_id=conversation_id, count=len(items))
 
     # ==================================================================
     # Helpers for callers / tests

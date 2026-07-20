@@ -15,7 +15,10 @@ from dataclasses import dataclass
 from eidetic.core.llm import LLMMessage, LLMProvider
 from eidetic.core.llm.base import LLMContentError, LLMError
 from eidetic.memory.schemas import ToolAction
+from eidetic.utils.log import Timer, get_logger
 from eidetic.utils.prompts import TOOL_CALL_SYSTEM_PROMPT
+
+log = get_logger("eidetic.pipeline.classifier")
 
 
 @dataclass(frozen=True)
@@ -74,15 +77,18 @@ class ToolClassifier:
         call or parsing failed (in which case `action` is always "ADD" and
         `text` is the candidate verbatim — better to store than miss).
         """
+        log.debug("classifier.classify.start", candidate=candidate_fact[:80])
         try:
             decision = await self.classify_strict(candidate_fact, similar)
+            log.debug("classifier.classify.done", action=decision.action, fallback=False)
             return ClassificationResult(
                 action=decision.action,
                 memory_id=decision.memory_id,
                 text=decision.text,
                 fallback=False,
             )
-        except (LLMError, LLMContentError, ValueError):
+        except (LLMError, LLMContentError, ValueError) as exc:
+            log.warning("classifier.classify.fallback", error=str(exc))
             return ClassificationResult(
                 action="ADD",
                 memory_id=None,
@@ -107,11 +113,15 @@ class ToolClassifier:
             raise ValueError("candidate_fact must not be empty")
 
         messages = self._build_messages(candidate, similar)
-        decision = await self.llm.complete_structured(
-            messages=messages,
-            output_schema=ToolAction,
-            temperature=self.temperature,
-        )
+        with Timer(
+            log, "classifier.llm_call",
+            candidate=candidate[:80], similar_count=len(similar),
+        ):
+            decision = await self.llm.complete_structured(
+                messages=messages,
+                output_schema=ToolAction,
+                temperature=self.temperature,
+            )
 
         # Semantic normalization: if the LLM returned an action requiring a
         # memory_id (UPDATE/REPLACE/DELETE) but omitted it, downgrade to ADD

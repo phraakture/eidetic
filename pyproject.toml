@@ -28,6 +28,8 @@ dependencies = [
     "httpx>=0.28",
     "faiss-cpu>=1.9",
     "numpy>=2.0",
+    "fastapi>=0.139.2",
+    "uvicorn>=0.51.0",
 ]
 
 [project.optional-dependencies]
@@ -37,6 +39,13 @@ dev = [
     "ruff>=0.9",
     "mypy>=1.15",
 ]
+server = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
+[project.scripts]
+eidetic = "eidetic.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/phraakture/eidetic"

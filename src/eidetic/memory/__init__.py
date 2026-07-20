@@ -1,3 +1,6 @@
+from eidetic.memory.bubble_creator import BubbleCreator
+from eidetic.memory.bubble_expirer import BubbleExpirer
+from eidetic.memory.connection_finder import ConnectionFinder
 from eidetic.memory.factory import build_memory_service
 from eidetic.memory.pipeline import (
     ClassificationResult,
@@ -12,11 +15,15 @@ from eidetic.memory.pipeline import (
 )
 from eidetic.memory.schemas import SearchResponse, SearchResultHit
 from eidetic.memory.service import AddResult, MemoryService
+from eidetic.memory.summary_service import SummaryService
 
 __all__ = [
     "MemoryService",
     "AddResult",
     "build_memory_service",
+    "BubbleCreator",
+    "BubbleExpirer",
+    "ConnectionFinder",
     "Extractor",
     "ExtractionInput",
     "ExtractionResult",
@@ -28,4 +35,5 @@ __all__ = [
     "ClassificationResult",
     "SearchResultHit",
     "SearchResponse",
+    "SummaryService",
 ]
