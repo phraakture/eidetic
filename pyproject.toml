@@ -1,9 +1,9 @@
 [project]
 name = "eidetic"
-version = "0.1.0"
+version = "0.2.0"
 description = "Production-grade long-term memory system for AI conversations"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.12"
 authors = [
     { name = "phraakture" }
@@ -12,7 +12,6 @@ keywords = ["ai", "memory", "llm", "openai", "context", "conversation", "long-te
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
@@ -24,24 +23,25 @@ dependencies = [
     "typing-extensions>=4.12",
     "sqlalchemy[asyncio]>=2.0",
     "aiosqlite>=0.20",
-    "alembic>=1.14",
     "httpx>=0.28",
     "faiss-cpu>=1.9",
     "numpy>=2.0",
-    "fastapi>=0.139.2",
-    "uvicorn>=0.51.0",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "alembic>=1.14",
     "pytest>=8.0",
     "pytest-asyncio>=0.25",
     "ruff>=0.9",
     "mypy>=1.15",
 ]
 server = [
-    "fastapi>=0.115",
+    "fastapi>=0.139",
     "uvicorn>=0.30",
+]
+postgres = [
+    "asyncpg>=0.29",
 ]
 
 [project.scripts]
