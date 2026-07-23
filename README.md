@@ -1,35 +1,23 @@
 # Eidetic
 
-[![PyPI version](https://img.shields.io/pypi/v/eidetic-ai)](https://pypi.org/project/eidetic-ai/)
-[![Python versions](https://img.shields.io/pypi/pyversions/eidetic-ai)](https://pypi.org/project/eidetic-ai/)
-[![License](https://img.shields.io/github/license/phraakture/eidetic)](LICENSE)
-
-Production-grade long-term memory for AI conversations. Extracts semantic facts
-and episodic bubbles from conversation turns, stores them in FAISS with SQLite
-persistence.
+Production-grade long-term memory for AI conversations. Extracts semantic facts and episodic bubbles from conversation turns, stores them in FAISS with SQLite persistence.
 
 ```python
-import asyncio
 from eidetic import configure, Memory
 
 configure(openai_api_key="sk-...")
 
-async def main():
-    memory = Memory()
+memory = Memory()
 
-    await memory.add(
-        messages=[
-            {"role": "user", "content": "Hi, I'm Alice and I love Python"},
-            {"role": "assistant", "content": "Great language!"},
-        ],
-        conversation_id=1,
-    )
+await memory.add(
+    messages=[
+        {"role": "user", "content": "Hi, I'm Alice and I love Python"},
+        {"role": "assistant", "content": "Great language!"},
+    ],
+    conversation_id=1,
+)
 
-    results = await memory.search(query="What language does Alice like?", conversation_id=1)
-    for r in results["results"]:
-        print(f"  [{r['type']}] {r['memory']} ({r['score']})")
-
-asyncio.run(main())
+results = await memory.search(query="What language does Alice like?", conversation_id=1)
 ```
 
 ## Install
@@ -42,8 +30,7 @@ pip install eidetic-ai
 
 ### `configure(**kwargs)`
 
-Set global config. Accepts the same keys as `EIDETIC_*` env vars (without the
-prefix). Falls back to environment variables if not called.
+Set global config. Accepts the same keys as `EIDETIC_*` env vars (without the prefix). Falls back to environment variables if not called.
 
 ### `Memory`
 
@@ -56,7 +43,7 @@ prefix). Falls back to environment variables if not called.
 
 ### `create_table()`
 
-Idempotent — call once on first run.
+Create all database tables. Call once on first run.
 
 ## Config
 
@@ -73,60 +60,13 @@ Idempotent — call once on first run.
 | `EIDETIC_CONNECTION_THRESHOLD` | `0.6` | Min similarity for bubble links |
 | `EIDETIC_MAX_CONNECTIONS_PER_BUBBLE` | `5` | Max links per bubble |
 
-## Architecture
+## How it works
 
-```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#1e1e2e', 'primaryTextColor': '#cdd6f4', 'primaryBorderColor': '#89b4fa', 'lineColor': '#89b4fa', 'secondaryColor': '#313244', 'tertiaryColor': '#45475a', 'fontSize': '14px'}}}%%
+Messages → Extractor (LLM) → ToolClassifier (LLM) → FAISS + DB.
 
-flowchart LR
-    api["Memory.add / .search"]
+Semantic facts are stable long-term truths (name, preferences, skills). The classifier deduplicates and detects contradictions: "loves Python" → "hates Python" triggers REPLACE.
 
-    subgraph svc["MemoryService"]
-        ex["Extractor<br/>(LLM)"]
-        tc["ToolClassifier<br/>(LLM)"]
-        bc["BubbleCreator"]
-        cf["ConnectionFinder<br/>(FAISS)"]
-        be["BubbleExpirer"]
-        ss["SummaryService<br/>(LLM)"]
-    end
-
-    llm["LLM Provider<br/>OpenAI / OpenRouter"]
-    emb["Embedding Provider<br/>text-embedding-3-small"]
-    faiss[("FAISS<br/>vector index")]
-    sqlite[("SQLite<br/>(or PostgreSQL)")]
-
-    api --> svc
-    ex --> llm
-    tc --> llm
-    ss --> llm
-    ex --> emb
-    bc --> emb
-    bc --> cf
-    cf --> faiss
-    svc --> faiss
-    svc --> sqlite
-
-    style api fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style svc fill:#181825,stroke:#89b4fa,stroke-width:2px
-    style ex fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style tc fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style bc fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style cf fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style be fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style ss fill:#1e1e2e,stroke:#89b4fa,stroke-width:2px
-    style llm fill:#1e1e2e,stroke:#f9e2af,stroke-width:2px
-    style emb fill:#1e1e2e,stroke:#f9e2af,stroke-width:2px
-    style faiss fill:#1e1e2e,stroke:#a6e3a1,stroke-width:2px
-    style sqlite fill:#1e1e2e,stroke:#a6e3a1,stroke-width:2px
-```
-
-**Semantic facts** are stable long-term truths (name, preferences, skills). The
-classifier deduplicates and detects contradictions: "loves Python" → "hates
-Python" triggers REPLACE.
-
-**Bubbles** are time-bound moments (active problems, deadlines, current tasks).
-They auto-link to related semantic facts via FAISS similarity and expire after
-a configurable TTL.
+Bubbles are time-bound moments (active problems, deadlines, current tasks). They auto-link to related semantic facts via FAISS similarity and expire after a configurable TTL.
 
 ## Development
 
