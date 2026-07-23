@@ -91,12 +91,14 @@ async def test_add_with_bubbles(memory_service, mock_llm: MockLLM) -> None:
     conv = await memory_service.create_conversation()
 
     mock_llm.canned_queue = [
-        json.dumps({
-            "semantic": [],
-            "bubbles": [
-                {"text": "User is debugging JWT auth issue", "importance": 0.8},
-            ],
-        }),
+        json.dumps(
+            {
+                "semantic": [],
+                "bubbles": [
+                    {"text": "User is debugging JWT auth issue", "importance": 0.8},
+                ],
+            }
+        ),
     ]
 
     result = await memory_service.add(

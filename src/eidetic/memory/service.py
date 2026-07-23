@@ -164,7 +164,8 @@ class MemoryService:
 
             # ---- 2. Build ExtractionInput from DB state ----
             with Timer(
-                log, "memory.add.build_extraction_input",
+                log,
+                "memory.add.build_extraction_input",
                 conversation_id=conversation_id,
             ):
                 extraction_input = await self._build_extraction_input(
@@ -311,7 +312,7 @@ class MemoryService:
                     bids = conns.get("bubble_ids") or []
                     connected_ids.update(int(i) for i in bids if int(i) not in seen_ids)
             if connected_ids:
-                connected_ids = set(list(connected_ids)[:self.search_connection_expansion])
+                connected_ids = set(list(connected_ids)[: self.search_connection_expansion])
                 async with UnitOfWork(self.database.session_factory) as uow:
                     conn_memories = await uow.memories.get_by_ids(list(connected_ids))
                 for cm in conn_memories:

@@ -56,9 +56,12 @@ class BubbleCreator:
             return []
 
         from eidetic.core.embedding import EmbeddingRequest
+
         with Timer(
-            log, "bubble_creator.embed_batch",
-            conversation_id=conversation_id, count=len(texts),
+            log,
+            "bubble_creator.embed_batch",
+            conversation_id=conversation_id,
+            count=len(texts),
         ):
             request = EmbeddingRequest(texts=texts, model=self.embeddings.model)
             response = await self.embeddings.embed(request)
