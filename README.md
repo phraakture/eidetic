@@ -18,13 +18,13 @@ Python API or FastAPI HTTP server.
 ## Installation
 
 ```bash
-pip install eidetic
+pip install eidetic-ai
 
 # For the HTTP server (optional):
-pip install 'eidetic[server]'
+pip install 'eidetic-ai[server]'
 
 # For PostgreSQL (optional):
-pip install 'eidetic[postgres]'
+pip install 'eidetic-ai[postgres]'
 ```
 
 ## Quick Start (Library)

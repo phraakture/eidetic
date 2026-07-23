@@ -1,5 +1,5 @@
 [project]
-name = "eidetic"
+name = "eidetic-ai"
 version = "0.2.0"
 description = "Production-grade long-term memory system for AI conversations"
 readme = "README.md"
