@@ -114,8 +114,10 @@ class ToolClassifier:
 
         messages = self._build_messages(candidate, similar)
         with Timer(
-            log, "classifier.llm_call",
-            candidate=candidate[:80], similar_count=len(similar),
+            log,
+            "classifier.llm_call",
+            candidate=candidate[:80],
+            similar_count=len(similar),
         ):
             decision = await self.llm.complete_structured(
                 messages=messages,

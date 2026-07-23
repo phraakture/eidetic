@@ -1,6 +1,6 @@
 [project]
 name = "eidetic-ai"
-version = "0.2.0"
+version = "0.2.1"
 description = "Production-grade long-term memory system for AI conversations"
 readme = "README.md"
 license = "MIT"
@@ -30,22 +30,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "alembic>=1.14",
     "pytest>=8.0",
     "pytest-asyncio>=0.25",
     "ruff>=0.9",
     "mypy>=1.15",
 ]
-server = [
-    "fastapi>=0.139",
-    "uvicorn>=0.30",
-]
-postgres = [
-    "asyncpg>=0.29",
-]
-
-[project.scripts]
-eidetic = "eidetic.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/phraakture/eidetic"

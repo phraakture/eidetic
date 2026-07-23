@@ -65,13 +65,16 @@ class SummaryService:
         if total - last_count < self.threshold:
             log.debug(
                 "summary_service.skipped",
-                conversation_id=conversation_id, total=total, last_count=last_count,
+                conversation_id=conversation_id,
+                total=total,
+                last_count=last_count,
             )
             return False
 
         log.info(
             "summary_service.generating",
-            conversation_id=conversation_id, total_messages=total,
+            conversation_id=conversation_id,
+            total_messages=total,
         )
         with Timer(log, "summary_service.llm_call", conversation_id=conversation_id):
             summary_text = await self._generate_summary(uow, conversation_id)
@@ -102,13 +105,10 @@ class SummaryService:
         messages = await uow.messages.list_for_conversation(
             conversation_id, limit=MAX_MESSAGES_FOR_SUMMARY, ascending=True
         )
-        transcript = "\n".join(
-            f"{m.sender.value.upper()}: {m.message_text}" for m in messages
-        )
+        transcript = "\n".join(f"{m.sender.value.upper()}: {m.message_text}" for m in messages)
 
         user_content = (
-            "Summarize the following conversation:\n\n"
-            f"{transcript or '(empty conversation)'}"
+            f"Summarize the following conversation:\n\n{transcript or '(empty conversation)'}"
         )
         text = await self.llm.complete_text(
             messages=[

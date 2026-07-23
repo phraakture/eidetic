@@ -31,10 +31,12 @@ async def test_extractor_returns_empty_on_empty_input(mock_llm: MockLLM) -> None
 
 @pytest.mark.asyncio
 async def test_extractor_parses_semantic_and_bubbles(mock_llm: MockLLM) -> None:
-    mock_llm.canned = json.dumps({
-        "semantic": [{"text": "User likes Python"}],
-        "bubbles": [{"text": "User is debugging JWT issue", "importance": 0.8}],
-    })
+    mock_llm.canned = json.dumps(
+        {
+            "semantic": [{"text": "User likes Python"}],
+            "bubbles": [{"text": "User is debugging JWT issue", "importance": 0.8}],
+        }
+    )
     ext = Extractor(mock_llm)
     inp = ExtractionInput(
         latest_interaction="USER: I love Python\nASSISTANT: Great!",
@@ -107,9 +109,13 @@ async def test_classifier_returns_noop_for_duplicate(mock_llm: MockLLM) -> None:
 
 @pytest.mark.asyncio
 async def test_classifier_returns_update(mock_llm: MockLLM) -> None:
-    mock_llm.canned = json.dumps({
-        "action": "UPDATE", "memory_id": 1, "text": "User is expert in Python with 5 years",
-    })
+    mock_llm.canned = json.dumps(
+        {
+            "action": "UPDATE",
+            "memory_id": 1,
+            "text": "User is expert in Python with 5 years",
+        }
+    )
     clf = ToolClassifier(mock_llm)
     result = await clf.classify(
         "User is expert in Python with 5 years",
