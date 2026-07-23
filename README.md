@@ -4,7 +4,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/eidetic-ai)](https://pypi.org/project/eidetic-ai/)
 [![License](https://img.shields.io/github/license/phraakture/eidetic)](LICENSE)
 
-Production-grade long-term memory for AI conversations. Extracts semantic facts and episodic bubbles from conversation turns, stores them in FAISS with SQLite persistence.
+Long-term memory for AI conversations. Extracts semantic facts and episodic bubbles from conversation turns, stores them in FAISS with SQLite persistence.
 
 ```python
 from eidetic import configure, Memory
